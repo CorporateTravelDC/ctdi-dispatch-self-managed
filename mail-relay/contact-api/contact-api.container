@@ -1,0 +1,16 @@
+[Unit]
+Description=Contact Form API (SMTP relay via self-hosted mail-relay/)
+After=network-online.target
+
+[Container]
+Image=localhost/contact-api:latest
+ContainerName=contact-api
+PublishPort=127.0.0.1:8002:8002
+EnvironmentFile=/etc/corporatetraveldc/contact.env
+
+[Service]
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

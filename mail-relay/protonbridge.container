@@ -1,0 +1,24 @@
+[Unit]
+Description=Self-hosted ProtonMail Bridge (local SMTP/IMAP relay)
+After=network-online.target
+
+[Container]
+Memory=1536m
+PodmanArgs=--memory-swap=1536m
+Image=docker.io/schklom/protonmail-bridge:latest-arm64
+# No Exec= override -- the image's entrypoint runs the persistent relay
+# daemon by default (only the "init" arg triggers the one-shot interactive
+# login flow, which must be run manually once: `podman exec -it <container>
+# /protonmail/entrypoint.sh init`).
+# Loopback-only: this relay should never be reachable off-host.
+PublishPort=127.0.0.1:1025:1025
+Volume=protonbridge-data:/root
+
+[Service]
+CPUWeight=100
+CPUQuota=300%
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target
