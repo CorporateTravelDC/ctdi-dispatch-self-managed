@@ -10,8 +10,37 @@ Image=docker.io/schklom/protonmail-bridge:latest-arm64
 # daemon by default (only the "init" arg triggers the one-shot interactive
 # login flow, which must be run manually once: `podman exec -it <container>
 # /protonmail/entrypoint.sh init`).
-# Loopback-only: this relay should never be reachable off-host.
-PublishPort=127.0.0.1:1025:1025
+# 2026-08-11: two stacked bugs found running this exact file in production,
+# both fixed here.
+# (1) 127.0.0.1 host-side ("loopback-only, never reachable off-host") is
+#     correct INTENT but wrong mechanism if anything else on the host --
+#     including another container -- needs to reach this relay (e.g. an
+#     ntfy or contact-form container sending outbound mail through it). A
+#     host-loopback-only bind is not reachable from another container's own
+#     network namespace either, rootless-Podman pasta or a plain bridge
+#     network, even via that container's own eth0/host.containers.internal.
+#     If you need other containers to reach this relay, bind host-side to
+#     an address actually reachable from your network topology (a VPN/
+#     Tailscale-style IP if you have one, matching the same pattern you'd
+#     use for any other backing service you don't want on the raw LAN or
+#     public internet -- 0.0.0.0 works too but is broader than most setups
+#     need). Left as 127.0.0.1 here since that's the safe default for a
+#     template; change it deliberately, don't just widen it reflexively.
+# (2) container-side port was wrong regardless of (1): the image's own
+#     entrypoint runs `socat TCP-LISTEN:25,fork TCP:127.0.0.1:1025` --
+#     proton-bridge itself only binds ITS OWN loopback 127.0.0.1:1025
+#     inside the container, unreachable from outside that container's own
+#     netns even via its own eth0. socat's :25 listener is the actual
+#     externally-reachable port (confirm via `podman logs` on your own
+#     deployment -- the entrypoint script prints the exact socat command it
+#     ran). This mapping was pointing at container:1025 (bridge's own
+#     unreachable internal bind) instead of container:25 (socat's real
+#     listener) -- confirmed live via a "connection reset by peer" on the
+#     old mapping and a working "220 ... ESMTP Service Ready" banner after
+#     fixing it. Kept the external-facing port number at 1025 (matches what
+#     most mail clients/relay configs expect to type in) by mapping host
+#     port 1025 -> container port 25, not host 25 -> container 25.
+PublishPort=127.0.0.1:1025:25
 Volume=protonbridge-data:/root
 
 [Service]
